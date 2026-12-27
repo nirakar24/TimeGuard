@@ -1,110 +1,82 @@
 # TimeGuard
 
-TimeGuard is a cross-platform CLI tool for handling tricky time concepts: timezone conversions, DST transitions, leap seconds, leap smearing, and log timestamp validation.
+A command-line tool for awkward time problems: time zones, clock changes, leap seconds and log timestamps that run backwards. It runs on Windows, macOS and Linux.
+
+```console
+$ timeguard convert "2025-09-04 14:00" --from Asia/Kolkata --to America/New_York
+2025-09-04T14:00:00+05:30 (Asia/Kolkata) -> 2025-09-04T04:30:00-04:00 (America/New_York)
+```
 
 ## Install
 
-Quick install from a published release (replace v0.1.6 with the version you want):
+Every download is on the [releases page](https://github.com/nirakar24/TimeGuard/releases). Or use the commands below.
 
-Linux/macOS:
-```
-VER=v0.1.6
-OS=$(uname | tr '[:upper:]' '[:lower:]'); ARCH=$(uname -m); [ "$ARCH" = "x86_64" ] && ARCH=amd64; [ "$ARCH" = "aarch64" ] && ARCH=arm64
-curl -L -o timeguard.tar.gz "https://github.com/nirakar24/timeguard/releases/download/$VER/timeguard_${VER}_${OS}_${ARCH}.tar.gz"
-tar -xzf timeguard.tar.gz
-sudo install -m0755 timeguard /usr/local/bin/timeguard
+**Linux and macOS**
+
+```bash
+VER=0.1.7
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m | sed 's/x86_64/amd64/; s/aarch64/arm64/')
+curl -LO "https://github.com/nirakar24/TimeGuard/releases/download/v${VER}/timeguard_${VER}_${OS}_${ARCH}.tar.gz"
+tar -xzf "timeguard_${VER}_${OS}_${ARCH}.tar.gz" timeguard
+sudo install -m 0755 timeguard /usr/local/bin/timeguard
 timeguard version
 ```
 
-Windows (PowerShell):
-```
-$ver = 'v0.1.6'
-Invoke-WebRequest -Uri "https://github.com/nirakar24/timeguard/releases/download/$ver/timeguard_${ver}_windows_amd64.zip" -OutFile timeguard.zip
-Expand-Archive .\timeguard.zip -DestinationPath .\timeguard-bin -Force
-New-Item -ItemType Directory -Force "$HOME\bin" | Out-Null
-Copy-Item .\timeguard-bin\timeguard.exe $HOME\bin\
-$env:PATH = "$HOME\bin;$env:PATH"
-timeguard version
+**Windows (PowerShell)**
+
+```powershell
+$ver = '0.1.7'
+Invoke-WebRequest "https://github.com/nirakar24/TimeGuard/releases/download/v$ver/timeguard_${ver}_windows_amd64.zip" -OutFile timeguard.zip
+Expand-Archive timeguard.zip -DestinationPath "$HOME\timeguard" -Force
+& "$HOME\timeguard\timeguard.exe" version
 ```
 
-From source (requires Go 1.22+):
-```
+Add `$HOME\timeguard` to your PATH to run it from anywhere.
+
+**Debian, Ubuntu, Fedora**: the releases page also has `.deb` and `.rpm` packages.
+
+**With Go 1.22 or later**
+
+```bash
 go install github.com/nirakar24/timeguard@latest
 ```
 
-Deb/RPM (if provided in release assets):
-```
-VER=v0.1.6
-curl -LO "https://github.com/nirakar24/timeguard/releases/download/$VER/timeguard_${VER}_linux_amd64.deb"
-sudo dpkg -i timeguard_${VER}_linux_amd64.deb
-```
-
-Checksum verify:
-```
-sha256sum -c checksums.txt | grep timeguard_${VER}_${OS}_${ARCH}
-```
+To check a download, put `checksums.txt` from the same release beside it and run `sha256sum -c --ignore-missing checksums.txt`.
 
 ## Commands
 
-| Command | Purpose | Example |
-|---------|---------|---------|
-| convert | Convert a local datetime from one IANA TZ to another | `timeguard convert "2025-09-04 14:00" --from Asia/Kolkata --to America/New_York` |
-| dst-check | Detect gap/overlap around DST transitions | `timeguard dst-check "2025-03-30 02:30" --zone Europe/Berlin` |
-| leap-check | Check if supplied UTC second is a defined leap second | `timeguard leap-check 2016-12-31T23:59:60Z` |
-| smear | Simulate Google-style 24h leap smear | `timeguard smear 2016-12-31 --method google` |
-| now | Show current time + offset + DST flag in zone | `timeguard now --zone Australia/Adelaide` |
-| validate-logs | Scan log file for timestamp issues | `timeguard validate-logs ./server.log` |
+| Command | What it does | Example |
+|---|---|---|
+| `convert` | Converts a local time from one place to another | `timeguard convert "2025-09-04 14:00" --from Asia/Kolkata --to America/New_York` |
+| `dst-check` | Warns about a clock change near a time | `timeguard dst-check "2025-03-30 02:00" --zone Europe/Berlin` |
+| `leap-check` | Says whether a UTC second is a real leap second | `timeguard leap-check 2016-12-31T23:59:60Z` |
+| `smear` | Simulates a 24-hour, Google-style leap smear | `timeguard smear 2016-12-31 --method google` |
+| `now` | Shows the time, offset and daylight saving state in a place | `timeguard now --zone Australia/Adelaide` |
+| `validate-logs` | Finds timestamp problems in a log file | `timeguard validate-logs ./server.log` |
 
-### Log Validation Heuristics
-Flags:
-1. parse-error – timestamp failed RFC3339 parsing
-2. time-regression – backward jump >5 minutes
-3. missing-timezone-context – line lacks explicit TZ hint (TZ= or zone=)
+Places are [IANA time zone names](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones), such as `Europe/Berlin`. A fixed offset like `+01:00` is only right for part of the year, but a place knows when its clocks change.
 
-Planned: ambiguous-overlap, non-existent-gap detection, mixed-format detection.
+### What `validate-logs` looks for
 
-## Build
+- **parse-error**: the timestamp isn't valid RFC 3339.
+- **time-regression**: the time jumps back by more than five minutes.
+- **missing-timezone-context**: the line has no `TZ=` or `zone=` label to say where the time is from.
 
-```
+Add `--json` for a summary that other tools can read.
+
+## Known limits
+
+`dst-check` compares the clock half an hour before and after the time you give it. That can miss a clock change or label it wrongly. For example, it calls 02:30 on 30 March 2025 in Berlin stable, although the clocks skipped that time. Working it out exactly is the next thing to fix.
+
+## Development
+
+```bash
 go build -o timeguard .
-```
-
-## Examples
-
-```
-$ timeguard convert "2025-09-04 14:00" --from Asia/Kolkata --to America/New_York
-$ timeguard dst-check "2025-03-30 02:30" --zone Europe/Berlin
-$ timeguard leap-check 2016-12-31T23:59:60Z
-$ timeguard smear 2016-12-31 --method google
-$ timeguard now --zone Australia/Adelaide
-$ timeguard validate-logs ./server.log
-```
-
-## Leap Second Data
-
-`internal/timeutil/leapdata.json` contains known leap seconds. Update periodically from IERS.
-
-## Packaging / Release
-
-Goreleaser config (`.goreleaser.yml`) currently produces:
-- Compressed archives (linux/darwin/windows; amd64/arm64)
-- Checksums file
-- Debian/RPM packages (nfpm)
-- SBOM (CycloneDX) and checksum signature placeholder
-
-Dry run:
-```
-goreleaser release --clean --snapshot
-```
-
-## Contributing
-
-Pull requests welcome. Put reusable logic in `internal/timeutil` and keep CLI wiring in `cmd/`.
-
-Test:
-```
 go test ./...
 ```
+
+Reusable logic is in `internal/timeutil`, and the commands are in `cmd`. Known leap seconds are listed in `internal/timeutil/leapdata.json`. Releases are built for every platform with GoReleaser.
 
 ## License
 
